@@ -1,0 +1,78 @@
+AggregatorService – Additional Features
+
+The AggregatorService supports creating an event and booking in a single request and retrieving their combined details using the booking ID.
+
+1. POST – Create Event and Booking Together
+
+Endpoint: POST /api/aggregate/create
+
+Creates an event, extracts its generated ID, assigns it to the booking and saves both records.
+
+Service Layer
+
+public Map<String, Object> createBoth(Map<String, Object> data) {
+    Map event = (Map) data.get("event");
+    Map booking = (Map) data.get("booking");
+    Map savedEvent = rc.post()
+            .uri("http://EVENTSERVICE/api/events")
+            .body(event)
+            .retrieve()
+            .body(Map.class);
+    booking.put("eventId", savedEvent.get("id"));
+    Map savedBooking = rc.post()
+            .uri("http://BOOKINGSERVICE/api/bookings")
+            .body(booking)
+            .retrieve()
+            .body(Map.class);
+    return Map.of(
+            "event", savedEvent,
+            "booking", savedBooking
+    );
+}
+
+Controller Layer
+
+@PostMapping("/aggregate/create")
+public Map<String, Object> createBoth(
+        @RequestBody Map<String, Object> data) {
+    return as.createBoth(data);
+}
+
+2. GET – Retrieve Event and Booking by ID
+
+Endpoint: GET /api/aggregate/{id}
+
+Retrieves a booking by its ID, extracts the event ID and returns the corresponding event along with the booking details.
+
+Service Layer
+
+public Map<String, Object> getById(int id) {
+    Map booking = rc.get()
+            .uri("http://BOOKINGSERVICE/api/bookings/" + id)
+            .retrieve()
+            .body(Map.class);
+    Object eventId = booking.get("eventId");
+    Map event = rc.get()
+            .uri("http://EVENTSERVICE/api/events/" + eventId)
+            .retrieve()
+            .body(Map.class);
+    return Map.of(
+            "event", event,
+            "booking", booking
+    );
+}
+
+Controller Layer
+
+@GetMapping("/aggregate/{id}")
+public Map<String, Object> getById(@PathVariable int id) {
+    return as.getById(id);
+}
+
+Notes
+
+* Uses RestClient with @LoadBalanced.
+* No DTOs or additional databases are required.
+* Both microservices must support GET by ID and return saved entities on POST.
+* Controller uses @RequestMapping("/api").
+* Distributed transactions are not implemented.
